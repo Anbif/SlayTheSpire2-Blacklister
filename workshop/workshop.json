@@ -1,0 +1,15 @@
+{
+  "title": "Card Blacklist",
+  "visibility": "private",
+  "changeNote": "First Workshop release (0.14.0)",
+  "tags": [
+    "Cards",
+    "Relics",
+    "Potions",
+    "QoL",
+    "English",
+    "German"
+  ],
+  "dependencies": [],
+  "contentDescriptors": []
+}
