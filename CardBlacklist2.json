@@ -3,7 +3,7 @@
   "name": "Card Blacklist",
   "author": "Fabian Mehn",
   "description": "Create presets to block cards, relics, potions and events from your runs. Works in singleplayer and multiplayer (all players need the mod).",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "min_game_version": "0.111.1",
   "has_dll": true,
   "has_pck": false,

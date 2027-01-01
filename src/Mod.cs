@@ -163,6 +163,7 @@ public static class Mod
         }
         else if (!_lists.ContainsKey(run.Players[0].NetId)) return;
         _decided = true;
+        Ancients.Recheck(); // Neow hat ihr Angebot schon gemacht
         // Nur ganz am Anfang, nie mitten in einem laufenden Run
         if (run.TotalFloor <= 1) foreach (var player in run.Players) TrimStartingDeck(player.NetId);
     }

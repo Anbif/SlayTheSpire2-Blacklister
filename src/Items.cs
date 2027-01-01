@@ -22,11 +22,12 @@ using MegaCrit.Sts2.Core.Unlocks;
 
 namespace CardBlacklist2;
 
-enum Kind { Card, Relic, Potion, Event }
+enum Kind { Card, Relic, Potion, Event, Ancient }
 
-// Ein Eintrag der Auswahl: Karte, Relikt, Trank oder Ereignis
+// Ein Eintrag der Auswahl: Karte, Relikt, Trank, Ereignis oder Ahnen-Angebot. Section ist die Zwischenüberschrift.
 record Item(Kind Kind, string Id, string Title, bool Selectable, Func<string> Description, CardModel? Card = null,
-    Func<Texture2D>? Icon = null, Func<IEnumerable<IHoverTip>>? Tips = null)
+    Func<Texture2D>? Icon = null, Func<IEnumerable<IHoverTip>>? Tips = null,
+    string Section = "")
 {
     string? _text;
 

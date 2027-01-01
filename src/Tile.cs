@@ -63,16 +63,18 @@ class Tile
         if (item.Kind == Kind.Card) _art.Position = size / 2;
         else
         {
+            // Umbruch zuerst: Godot merkt sich die Mindestbreite beim ersten Setzen von Position oder Größe,
+            // ohne Umbruch wäre das die ganze Textbreite und lange Namen liefen ineinander
             var name = new Label
             {
-                Text = item.Title,
-                Position = new Vector2(2, _picture.End.Y + 4),
-                Size = new Vector2(size.X - 4, size.Y - _picture.End.Y - 6),
-                HorizontalAlignment = HorizontalAlignment.Center,
                 AutowrapMode = TextServer.AutowrapMode.WordSmart,
                 ClipText = true,
                 MaxLinesVisible = 2,
-                MouseFilter = Control.MouseFilterEnum.Ignore
+                Text = item.Title,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                MouseFilter = Control.MouseFilterEnum.Ignore,
+                Position = new Vector2(2, _picture.End.Y + 4),
+                Size = new Vector2(size.X - 4, size.Y - _picture.End.Y - 6)
             };
             name.AddThemeFontSizeOverride("font_size", item.Kind == Kind.Event ? 20 : 16);
             _art.AddChild(name);

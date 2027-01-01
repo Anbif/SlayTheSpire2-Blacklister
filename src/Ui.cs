@@ -154,6 +154,7 @@ static class Ui
         if (CustomPool is { } custom && custom.AllCards.Any()) groups.Add((T("Eigene Karten", "Custom cards"), Kind.Card, custom));
         groups.Add((T("Relikte", "Relics"), Kind.Relic, null));
         if (Items.OwnRelics.Any()) groups.Add((T("Eigene Relikte", "Custom relics"), Kind.Relic, CustomPool));
+        groups.Add((T("Ahnen-Belohnungen", "Ancient rewards"), Kind.Ancient, null));
         groups.Add((T("Tränke", "Potions"), Kind.Potion, null));
         groups.Add((T("Ereignisse", "Events"), Kind.Event, null));
         return groups;
@@ -162,17 +163,24 @@ static class Ui
     public static CardPoolModel? CustomPool => ModelDb.GetByIdOrNull<CardPoolModel>(
         new ModelId(ModelDb.GetCategory(typeof(CardPoolModel)), "CUSTOM_CARD_POOL"));
 
-    static IEnumerable<Item> ItemsOf(Kind kind, CardPoolModel? pool) => (kind switch
+    // Ereignisse und Ahnen-Belohnungen kommen schon geordnet, alles andere nach Namen
+    static IEnumerable<Item> ItemsOf(Kind kind, CardPoolModel? pool) => kind switch
+    {
+        Kind.Event => Events.ToItems(),
+        Kind.Ancient => Ancients.ToItems(),
+        _ => Plain(kind, pool).OrderBy(i => i.Title, StringComparer.CurrentCultureIgnoreCase)
+    };
+
+    static IEnumerable<Item> Plain(Kind kind, CardPoolModel? pool) => kind switch
     {
         Kind.Relic => (pool == null ? Items.Relics().Except(Items.OwnRelics) : Items.OwnRelics).Select(r => new Item(kind, Items.Key(r), r.Title.GetFormattedText(), true,
             () => r.DynamicDescription.GetFormattedText(), null, () => r.Icon, () => r.HoverTips)),
         Kind.Potion => Items.Potions().Select(p => new Item(kind, Items.Key(p), p.Title.GetFormattedText(), true,
             () => p.DynamicDescription.GetFormattedText(), null, () => p.Image, () => p.HoverTips)),
-        Kind.Event => Events.All().Select(Events.ToItem),
         _ => pool!.AllCards.Where(c => c.ShouldShowInCardLibrary)
             .Select(c => new Item(kind, c.Id.Entry, c.Title, Selectable(c),
                 () => c.GetDescriptionForPile(PileType.None), c))
-    }).OrderBy(i => i.Title, StringComparer.CurrentCultureIgnoreCase);
+    };
 
     // Filterknöpfe aus dem Kompendium, es ist immer genau einer aktiv
     static void AddFilters(Node parent, List<(string Name, Kind Kind, CardPoolModel? Pool)> groups, Action changed)
@@ -220,6 +228,7 @@ static class Ui
     {
         var character = ModelDb.AllCharacters.FirstOrDefault(c => c.CardPool == pool);
         if (character != null) return character.IconTexture;
+        if (kind == Kind.Ancient) return ModelDb.AncientEvent<MegaCrit.Sts2.Core.Models.Events.Neow>().MapIcon;
         var path = (kind, pool) switch
         {
             (Kind.Relic, not null) => "atlases/relic_atlas.sprites/circlet.tres",
@@ -243,7 +252,7 @@ static class Ui
     {
         var cards = Groups().Where(g => g.Kind == Kind.Card).SelectMany(g => g.Pool!.AllCards)
             .Where(Selectable).Count(c => !blocked.Contains(c.Id.Entry));
-        var relics = Items.Relics().Count(r => !blocked.Contains(Items.Key(r)));
+        var relics = Items.Relics().Concat(Ancients.Relics()).Count(r => !blocked.Contains(Items.Key(r)));
         var potions = Items.Potions().Count(p => !blocked.Contains(Items.Key(p)));
         var events = Events.All().Count(e => !blocked.Contains(Items.Key(e)));
         return T($"{cards} Karten · {relics} Relikte{lineBreak}{potions} Tränke · {events} Ereignisse",
@@ -265,6 +274,38 @@ static class Ui
             if (await answer) confirmed();
         }
         catch (Exception e) { GD.PrintErr("[CardBlacklist2] " + e); }
+    }
+
+    const int SectionGap = 22, HeaderHeight = 40;
+
+    // Ein Raster mit Zwischenüberschrift, ausgeblendet, solange nichts darin zu sehen ist
+    class Section
+    {
+        public readonly string Key;
+        public readonly Kind Kind;
+        public readonly VBoxContainer Box = new();
+        public readonly Label? Header;
+        public readonly GridContainer Grid;
+        public readonly List<Tile> Tiles = new();
+
+        public Section(Node parent, string key, string title, Kind kind)
+        {
+            (Key, Kind) = (key, kind);
+            Box.AddThemeConstantOverride("separation", Tile.Gap);
+            if (title != "")
+            {
+                Header = Style.Title(title);
+                Header.AddThemeFontSizeOverride("font_size", 26);
+                Header.CustomMinimumSize = new Vector2(0, HeaderHeight);
+                Header.VerticalAlignment = VerticalAlignment.Center;
+                Box.AddChild(Header);
+            }
+            Grid = new GridContainer { Columns = Tile.Columns(kind) };
+            Grid.AddThemeConstantOverride("h_separation", Tile.Gap);
+            Grid.AddThemeConstantOverride("v_separation", Tile.Gap);
+            Box.AddChild(Grid);
+            parent.AddChild(Box);
+        }
     }
 
     const int ViewWidth = 6 * (206 + Tile.Gap) + 20, ViewHeight = 690;
@@ -325,10 +366,10 @@ static class Ui
             HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled
         };
         right.AddChild(scroll);
-        var list = new GridContainer { Columns = Tile.Columns(Kind.Card) };
-        list.AddThemeConstantOverride("h_separation", Tile.Gap);
-        list.AddThemeConstantOverride("v_separation", Tile.Gap);
+        var list = new VBoxContainer();
+        list.AddThemeConstantOverride("separation", SectionGap);
         scroll.AddChild(list);
+        var sections = new List<Section>();
 
         if (groups.All(g => g.Name != _group)) _group = AllCards;
         AddFilters(filters, groups, () => Refresh());
@@ -336,10 +377,14 @@ static class Ui
         foreach (var (group, kind, pool) in groups)
         foreach (var item in ItemsOf(kind, pool))
         {
+            // Alle Karten teilen sich ein Raster, damit "Alle Karten" keine Lücken zwischen den Charakteren hat
+            var key = kind == Kind.Card ? "" : group + "\n" + item.Section;
+            if (sections.Count == 0 || sections[^1].Key != key) sections.Add(new Section(list, key, item.Section, kind));
             var tile = new Tile(item, group);
             var index = rows.Count;
             tile.Button.Toggled += on => Clicked(index, on);
-            list.AddChild(tile.Root);
+            sections[^1].Grid.AddChild(tile.Root);
+            sections[^1].Tiles.Add(tile);
             rows.Add(tile);
         }
         search.TextChanged += _ => Refresh();
@@ -361,17 +406,23 @@ static class Ui
         void UpdateCards()
         {
             if (!GodotObject.IsInstanceValid(scroll) || !scroll.IsInsideTree()) return;
-            var height = Tile.Size(ViewKind()).Y + Tile.Gap;
-            var top = scroll.ScrollVertical - height;
-            var bottom = scroll.ScrollVertical + ViewHeight + height;
-            var position = 0;
             var show = new List<Tile>();
-            foreach (var row in rows)
+            var start = 0f; // Oberkante des Abschnitts
+            foreach (var section in sections)
             {
-                var y = position / list.Columns * height;
-                if (row.Root.Visible) position++;
-                if (row.Root.Visible && y + height > top && y < bottom) show.Add(row);
-                else row.Show(false);
+                var height = Tile.Size(section.Kind).Y + Tile.Gap;
+                var top = scroll.ScrollVertical - height;
+                var bottom = scroll.ScrollVertical + ViewHeight + height;
+                var position = 0;
+                if (section.Header != null) start += section.Box.Visible ? HeaderHeight + Tile.Gap : 0;
+                foreach (var row in section.Tiles)
+                {
+                    var y = start + position / section.Grid.Columns * height;
+                    if (row.Root.Visible) position++;
+                    if (row.Root.Visible && y + height > top && y < bottom) show.Add(row);
+                    else row.Show(false);
+                }
+                if (position > 0) start += (position + section.Grid.Columns - 1) / section.Grid.Columns * height - Tile.Gap + SectionGap;
             }
             foreach (var row in show) row.Show(true);
         }
@@ -429,7 +480,8 @@ static class Ui
                 var row = new Control { CustomMinimumSize = new Vector2(0, 86), MouseFilter = Control.MouseFilterEnum.Pass };
                 presetList.AddChild(row);
                 var button = Btn(row, "", () => Select(name));
-                button.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+                // Mit Abständen: hängt die Zeile schon im Fenster, behielte der Knopf sonst seine kleine Anfangsgröße
+                button.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
                 button.MouseFilter = Control.MouseFilterEnum.Pass;
                 button.FocusMode = Control.FocusModeEnum.None;
                 button.ToggleMode = true;
@@ -510,7 +562,7 @@ static class Ui
             var noun = ViewKind() switch
             {
                 Kind.Relic => T("Relikte", "relics"), Kind.Potion => T("Tränke", "potions"),
-                Kind.Event => T("Ereignisse", "events"), _ => T("Karten", "cards")
+                Kind.Event => T("Ereignisse", "events"), Kind.Ancient => T("Ahnen-Belohnungen", "Ancient rewards"), _ => T("Karten", "cards")
             };
             selectAll.Text = AllSelected(view)
                 ? T($"Alle {view.Count} {noun} dieser Ansicht freigeben", $"Unblock all {view.Count} {noun} in this view")
@@ -526,10 +578,10 @@ static class Ui
         void Refresh()
         {
             var text = search.Text;
-            list.Columns = Tile.Columns(ViewKind());
             foreach (var row in rows)
                 row.Root.Visible = (row.Group == _group || _group == AllCards && row.Item.Kind == Kind.Card)
                     && row.Item.Matches(text);
+            foreach (var section in sections) section.Box.Visible = section.Tiles.Any(t => t.Root.Visible);
             scroll.ScrollVertical = 0;
             UpdateCards();
             UpdateTexts();

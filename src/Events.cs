@@ -18,8 +18,21 @@ static class Events
     // Der Kriegshistoriker kommt nie zufällig, sondern nur über seine Questkarte
     public static IEnumerable<EventModel> All() => ModelDb.AllEvents.Where(e => e is not WarHistorianRepy);
 
-    public static Item ToItem(EventModel e) => new(Kind.Event, Items.Key(e), e.Title.GetFormattedText(), true,
-        () => Intro(e) + "\n" + Options(e), null, () => Picture(e), () => Tips(e));
+    static Item ToItem(EventModel e, string section) => new(Kind.Event, Items.Key(e), e.Title.GetFormattedText(), true,
+        () => Intro(e) + "\n" + Options(e), null, () => Picture(e), () => Tips(e), section);
+
+    // Nach Akten geordnet. Was in mehreren Gebieten vorkommt, steht dort gemeinsam, was überall vorkommt, am Ende.
+    public static IEnumerable<Item> ToItems() => All()
+        .Select(e => (Event: e, Acts: ActsOf(e)))
+        .OrderBy(x => x.Acts.Count == 0 ? int.MaxValue : x.Acts[0].Index).ThenBy(x => x.Acts.Count)
+        .ThenBy(x => x.Acts.Count == 0 ? 0 : ActList.IndexOf(x.Acts[0]))
+        .ThenBy(x => x.Event.Title.GetFormattedText(), StringComparer.CurrentCultureIgnoreCase)
+        .Select(x => ToItem(x.Event, x.Acts.Count == 0 ? Lang.T("Alle Akte", "All acts")
+            : string.Join(", ", x.Acts.Select(a => a.Index).Distinct().Select(Act)) + " · " + string.Join(" & ", x.Acts.Select(a => a.Title.GetFormattedText()))));
+
+    public static string Act(int index) => Lang.T("Akt ", "Act ") + (index + 1);
+    static List<ActModel> ActList => ModelDb.Acts.ToList();
+    static List<ActModel> ActsOf(EventModel e) => ModelDb.AllSharedEvents.Contains(e) ? new() : ActList.Where(a => a.AllEvents.Contains(e)).ToList();
 
     static string Where(EventModel e) => ModelDb.AllSharedEvents.Contains(e)
         ? Lang.T("In allen Akten möglich", "Can appear in every act")

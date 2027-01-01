@@ -1,14 +1,14 @@
 # Card Blacklist
 
-A mod for Slay the Spire 2 that lets you decide what can show up in your runs. Create presets that block cards, relics, potions and question mark events, then pick one at the start of each run.
+A mod for Slay the Spire 2 that lets you decide what can show up in your runs. Create presets that block cards, relics, Ancient rewards, potions and question mark events, then pick one at the start of each run.
 
 ![Card view](workshop/previews/1-card-blacklist-1.jpg)
 
 ## Features
 
-- Block cards, relics, potions and events in a tile view with the original artwork
+- Block cards, relics, Ancient rewards, potions and events in a tile view with the original artwork
 - As many presets as you like
-- Filter by character, colorless cards, curses, relics, potions and events
+- Filter by character, colorless cards, curses, relics, Ancient rewards, potions and events. Events are grouped by act, Ancient rewards by Ancient
 - Search by name, or start a word with `#` to search effect texts too (e.g. `#Block`)
 - Hold Shift to select a range, or block everything in the current view with one click
 - Blocked starter cards are removed from your starting deck
@@ -16,9 +16,9 @@ A mod for Slay the Spire 2 that lets you decide what can show up in your runs. C
 - Multiplayer: every player picks their own preset
 - English and German interface
 
-| Relics | Events |
+| Ancient rewards | Events |
 | --- | --- |
-| ![Relics](workshop/previews/4-relic-blacklist.jpg) | ![Events](workshop/previews/6-event-blacklist.jpg) |
+| ![Ancient rewards](workshop/previews/8-ancient-rewards.jpg) | ![Events](workshop/previews/6-event-blacklist.jpg) |
 
 ## How to use
 
@@ -30,6 +30,7 @@ A mod for Slay the Spire 2 that lets you decide what can show up in your runs. C
 
 - Active cards are preferred even if they don't match the usual rarity or type of a reward.
 - If too little is left active, blocked content can still appear so the game keeps working. Once all active relics are used up, you get the game's fallback relic, Circlet.
+- If you leave an Ancient fewer than three active rewards, it offers fewer. If you block all of them, it offers its usual ones.
 - Ancient cards and status cards can't be blocked.
 - In multiplayer, all players need the same version of this mod. Your preset applies to your own rewards, shared chests and events respect the presets of all players.
 
