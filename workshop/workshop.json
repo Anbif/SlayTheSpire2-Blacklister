@@ -1,7 +1,7 @@
 {
   "title": "Card Blacklist",
   "visibility": "private",
-  "changeNote": "0.15.0: Ancient rewards can be blocked, events are grouped by act, fixed preset boxes shrinking after deleting a preset, long names no longer overlap",
+  "changeNote": "0.16.0: the blacklist now fills the whole screen, with search, filters and presets in a sidebar on the left",
   "tags": [
     "Cards",
     "Relics",

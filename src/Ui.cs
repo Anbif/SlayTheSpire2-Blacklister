@@ -53,55 +53,80 @@ static class Ui
         _layer = null;
     }
 
-    // Abgedunkelter Hintergrund, der Klicks aufs Spiel blockiert
-    // inGame: unter den Hinweisen und Popups des Spiels einhängen, damit diese darüber erscheinen
-    static VBoxContainer Open(bool inGame = false)
+    static ColorRect Shade(float alpha)
+    {
+        var shade = new ColorRect { Color = new Color(0, 0, 0, alpha) };
+        shade.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        return shade;
+    }
+
+    // Abgedunkelter Hintergrund mit einem Kasten in der Mitte, liegt über allem und blockiert Klicks aufs Spiel
+    static VBoxContainer Open()
     {
         Close();
-        var shade = new ColorRect { Color = new Color(0, 0, 0, 0.85f) };
-        shade.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        var shade = Shade(0.85f);
         var center = new CenterContainer();
         center.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         var box = new VBoxContainer { CustomMinimumSize = new Vector2(1200, 0), Theme = Style.Theme() };
         center.AddChild(box);
         shade.AddChild(center);
-        if (inGame && NGame.Instance is { HoverTipsContainer: { } tips } game)
-        {
-            _layer = shade;
-            Callable.From(() =>
-            {
-                if (!GodotObject.IsInstanceValid(shade) || shade.IsQueuedForDeletion()) return;
-                game.AddChild(shade);
-                game.MoveChild(shade, tips.GetIndex());
-            }).CallDeferred();
-            return box;
-        }
-        _layer = new CanvasLayer { Layer = 100 };
-        _layer.AddChild(shade);
-        Mod.Tree.Root.CallDeferred(Node.MethodName.AddChild, _layer);
+        Cover(shade);
         return box;
     }
 
+    static void Cover(Control shade)
+    {
+        _layer = new CanvasLayer { Layer = 100 };
+        _layer.AddChild(shade);
+        Mod.Tree.Root.CallDeferred(Node.MethodName.AddChild, _layer);
+    }
+
+    // Fenster über das ganze Bild, aber unter den Hinweisen und Popups des Spiels
+    static Control OpenFull()
+    {
+        Close();
+        var shade = Shade(0.9f);
+        shade.Theme = Style.Theme();
+        if (NGame.Instance is not { HoverTipsContainer: { } tips } game)
+        {
+            Cover(shade);
+            return shade;
+        }
+        _layer = shade;
+        Callable.From(() =>
+        {
+            if (!GodotObject.IsInstanceValid(shade) || shade.IsQueuedForDeletion()) return;
+            game.AddChild(shade);
+            game.MoveChild(shade, tips.GetIndex());
+        }).CallDeferred();
+        return shade;
+    }
+
+    const int ArrowHeight = 128; // so viel Platz braucht der Pfeil am unteren Ende der Seitenleiste
+
     // Der originale Zurück-Pfeil des Spiels (reagiert auch auf Esc und Controller)
-    static void AddBack(VBoxContainer box)
+    static void AddBack(Control root)
     {
         try
         {
             var back = ResourceLoader.Load<PackedScene>("res://scenes/ui/back_button.tscn").Instantiate<NBackButton>();
+            // Aus seiner Lage in der Szene berechnet der Pfeil beim Start, wohin er hereinfährt
+            var down = -20 - back.OffsetBottom;
+            (back.OffsetTop, back.OffsetBottom) = (back.OffsetTop + down, back.OffsetBottom + down);
             back.Connect(NClickableControl.SignalName.Released, Callable.From<NClickableControl>(_ => Close()));
             // Startet ausgeblendet und fährt erst nach Enable() herein
             back.Ready += () => Callable.From(() =>
             {
                 if (GodotObject.IsInstanceValid(back) && back.IsInsideTree()) back.Enable();
             }).CallDeferred();
-            var center = box.GetParent<Control>();
-            center.OffsetLeft = 210; // Platz für den Pfeil am linken Rand
-            center.GetParent().AddChild(back);
+            root.AddChild(back);
         }
         catch (Exception e)
         {
             GD.PrintErr("[CardBlacklist2] " + e);
-            Btn(box, T("Zurück", "Back"), Close);
+            var button = Btn(root, T("Zurück", "Back"), Close);
+            button.SetAnchorsPreset(Control.LayoutPreset.BottomLeft);
+            (button.OffsetLeft, button.OffsetRight, button.OffsetTop, button.OffsetBottom) = (16, 176, -80, -30);
         }
     }
 
@@ -300,7 +325,7 @@ static class Ui
                 Header.VerticalAlignment = VerticalAlignment.Center;
                 Box.AddChild(Header);
             }
-            Grid = new GridContainer { Columns = Tile.Columns(kind) };
+            Grid = new GridContainer();
             Grid.AddThemeConstantOverride("h_separation", Tile.Gap);
             Grid.AddThemeConstantOverride("v_separation", Tile.Gap);
             Box.AddChild(Grid);
@@ -308,7 +333,7 @@ static class Ui
         }
     }
 
-    const int ViewWidth = 6 * (206 + Tile.Gap) + 20, ViewHeight = 690;
+    const int SidebarWidth = 356, TopMargin = 18;
 
     public static void Editor()
     {
@@ -323,18 +348,39 @@ static class Ui
         var presetList = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         var selectAll = new Button();
 
-        var columns = new HBoxContainer();
-        columns.AddThemeConstantOverride("separation", 24);
-        var box = Open(true);
-        box.AddChild(columns);
+        var ready = false; // Karten, die zu früh gezeichnet werden, bleiben leer
+        var root = OpenFull();
 
-        // Linke Spalte: Presets
-        var sidebar = new PanelContainer { CustomMinimumSize = new Vector2(340, 0) };
+        // Seitenleiste über die ganze Höhe: Suche, Filter, Presets, ganz unten der Zurück-Pfeil
+        var back = new ColorRect { Color = new Color(0.04f, 0.06f, 0.07f), AnchorBottom = 1, OffsetRight = SidebarWidth };
+        root.AddChild(back);
+        var sidebar = new PanelContainer();
         sidebar.AddThemeStyleboxOverride("panel", Style.Sidebar());
-        columns.AddChild(sidebar);
+        sidebar.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        back.AddChild(sidebar);
         var left = new VBoxContainer();
         left.AddThemeConstantOverride("separation", 10);
         sidebar.AddChild(left);
+        var search = new LineEdit
+        {
+            PlaceholderText = T("Suchen (#Block: im Effekt)", "Search (#Block: in effects)"), ClearButtonEnabled = true,
+            TooltipText = T("Sucht im Namen. Mit # vor dem Wort auch im Effekt, zum Beispiel #Block", "Searches names. Put # before a word to include effects, for example #Block")
+        };
+        left.AddChild(search);
+        var filters = new HFlowContainer();
+        foreach (var gap in new[] { "h_separation", "v_separation" }) filters.AddThemeConstantOverride(gap, 0);
+        left.AddChild(filters);
+        selectAll.Pressed += ToggleView;
+        selectAll.AddThemeFontSizeOverride("font_size", 19);
+        left.AddChild(selectAll);
+        var hint = new Label
+        {
+            AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(SidebarWidth - 36, 0),
+            Text = T("Anklicken zum Sperren oder Freigeben, mit Shift von–bis", "Click to block or unblock, hold Shift to select a range")
+        };
+        hint.AddThemeFontSizeOverride("font_size", 16);
+        hint.Modulate = new Color(1, 1, 1, 0.75f);
+        left.AddChild(hint);
         left.AddChild(Style.Title("Presets"));
         var newRow = new HBoxContainer();
         left.AddChild(newRow);
@@ -349,26 +395,19 @@ static class Ui
         };
         left.AddChild(presetScroll);
         presetScroll.AddChild(presetList);
+        left.AddChild(new Control { CustomMinimumSize = new Vector2(0, ArrowHeight), MouseFilter = Control.MouseFilterEnum.Ignore });
 
-        // Rechte Spalte: Karten
-        var right = new VBoxContainer { CustomMinimumSize = new Vector2(ViewWidth, 0) };
-        columns.AddChild(right);
-        var search = new LineEdit { PlaceholderText = T("Name suchen, mit # auch im Effekt (z. B. #Block)", "Search by name, use # to include effects (e.g. #Block)"), ClearButtonEnabled = true };
-        right.AddChild(new Label { Text = T("Anklicken zum Sperren oder Freigeben, mit Shift von–bis", "Click to block or unblock, hold Shift to select a range") });
-        right.AddChild(search);
-        var filters = new HFlowContainer();
-        right.AddChild(filters);
-        selectAll.Pressed += ToggleView;
-        right.AddChild(selectAll);
-        var scroll = new ScrollContainer
-        {
-            CustomMinimumSize = new Vector2(ViewWidth, ViewHeight),
-            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled
-        };
-        right.AddChild(scroll);
+        // Das Raster füllt den ganzen Rest
+        var scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+        scroll.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        scroll.OffsetLeft = SidebarWidth;
+        root.AddChild(scroll);
+        var margin = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Pass };
+        foreach (var side in new[] { "margin_top", "margin_bottom" }) margin.AddThemeConstantOverride(side, TopMargin);
+        scroll.AddChild(margin);
         var list = new VBoxContainer();
         list.AddThemeConstantOverride("separation", SectionGap);
-        scroll.AddChild(list);
+        margin.AddChild(list);
         var sections = new List<Section>();
 
         if (groups.All(g => g.Name != _group)) _group = AllCards;
@@ -393,26 +432,39 @@ static class Ui
         Select(presets.Keys.First());
         BuildPresets();
         Refresh();
-        AddBack(box);
+        AddBack(root);
 
         scroll.GetVScrollBar().ValueChanged += _ => UpdateCards();
         _onClose = () => { foreach (var row in rows) row.Show(false); };
+        scroll.Resized += Arrange;
         // Erst zeichnen, wenn das Fenster wirklich im Spiel hängt
-        Callable.From(UpdateCards).CallDeferred();
+        Callable.From(() => { ready = true; Arrange(); }).CallDeferred();
 
         Kind ViewKind() => groups.FirstOrDefault(g => g.Name == _group).Kind; // AllCards ergibt Kind.Card
+
+        // So viele Spalten, wie in die Breite passen
+        void Arrange()
+        {
+            if (!ready || !GodotObject.IsInstanceValid(scroll) || !scroll.IsInsideTree()) return;
+            var room = scroll.Size.X - 16; // Platz für den Rollbalken
+            int Fit(float width, Kind kind) => Math.Max(1, (int)((width + Tile.Gap) / (Tile.Size(kind).X + Tile.Gap)));
+            var used = Fit(room, Kind.Card) * (Tile.Size(Kind.Card).X + Tile.Gap) - Tile.Gap;
+            foreach (var section in sections) section.Grid.Columns = Fit(used, section.Kind);
+            margin.AddThemeConstantOverride("margin_left", Math.Max(0, (int)((room - used) / 2)));
+            UpdateCards();
+        }
 
         // Nur Karten im sichtbaren Bereich (plus eine Reihe Rand) zeichnen
         void UpdateCards()
         {
-            if (!GodotObject.IsInstanceValid(scroll) || !scroll.IsInsideTree()) return;
+            if (!ready || !GodotObject.IsInstanceValid(scroll) || !scroll.IsInsideTree()) return;
             var show = new List<Tile>();
-            var start = 0f; // Oberkante des Abschnitts
+            var start = (float)TopMargin; // Oberkante des Abschnitts
             foreach (var section in sections)
             {
                 var height = Tile.Size(section.Kind).Y + Tile.Gap;
                 var top = scroll.ScrollVertical - height;
-                var bottom = scroll.ScrollVertical + ViewHeight + height;
+                var bottom = scroll.ScrollVertical + scroll.Size.Y + height;
                 var position = 0;
                 if (section.Header != null) start += section.Box.Visible ? HeaderHeight + Tile.Gap : 0;
                 foreach (var row in section.Tiles)
@@ -562,11 +614,11 @@ static class Ui
             var noun = ViewKind() switch
             {
                 Kind.Relic => T("Relikte", "relics"), Kind.Potion => T("Tränke", "potions"),
-                Kind.Event => T("Ereignisse", "events"), Kind.Ancient => T("Ahnen-Belohnungen", "Ancient rewards"), _ => T("Karten", "cards")
+                Kind.Event => T("Ereignisse", "events"), Kind.Ancient => T("Belohnungen", "Ancient rewards"), _ => T("Karten", "cards")
             };
             selectAll.Text = AllSelected(view)
-                ? T($"Alle {view.Count} {noun} dieser Ansicht freigeben", $"Unblock all {view.Count} {noun} in this view")
-                : T($"Alle {view.Count} {noun} dieser Ansicht sperren", $"Block all {view.Count} {noun} in this view");
+                ? T($"Alle {view.Count} {noun} freigeben", $"Unblock all {view.Count} {noun}")
+                : T($"Alle {view.Count} {noun} sperren", $"Block all {view.Count} {noun}");
             selectAll.Disabled = view.Count == 0;
             foreach (var (name, entry) in presetButtons)
             {

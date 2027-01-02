@@ -18,13 +18,12 @@ class Tile
     public const int Gap = 10;
     const float CardScale = 0.64f;
 
-    // Alle Größen füllen dieselbe Breite
-    public static int Columns(Kind kind) => kind switch { Kind.Card => 6, Kind.Event => 4, _ => 10 };
+    // Die Breiten sind so gewählt, dass 7 Karten, 4 Ereignisse und 11 Symbole gleich breite Reihen ergeben
     public static Vector2 Size(Kind kind) => kind switch
     {
         Kind.Card => new(206, 284),
-        Kind.Event => new(316, 236),
-        _ => new(120, 150)
+        Kind.Event => new(368, 272),
+        _ => new(127, 152)
     };
 
     public readonly Control Root = new();
@@ -59,7 +58,7 @@ class Tile
         Group = group;
         var size = Size(item.Kind);
         Root.CustomMinimumSize = size;
-        _picture = item.Kind == Kind.Event ? new Rect2(5, 5, 306, 192) : new Rect2(16, 8, 88, 88);
+        _picture = item.Kind == Kind.Event ? new Rect2(5, 5, 358, 224) : new Rect2(18, 8, 91, 91);
         if (item.Kind == Kind.Card) _art.Position = size / 2;
         else
         {
